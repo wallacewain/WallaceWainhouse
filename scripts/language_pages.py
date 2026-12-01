@@ -92,6 +92,33 @@ WEB = [
               "Listening pieces play fast first with only a title, then again with the words.",
               "Headphone buttons work: ⏮ means missed it, ⏭ skips ahead. Keep the page open while it plays: iPhones "
               "pause web pages when they're locked."]),
+    dict(slug="al-grano", name="Al grano", icon="al-grano.png", who="Spanish from Spain for confident speakers: debate, business and politics",
+         url="https://wallacewain.github.io/ag-c192f478aadc/",
+         shots=[("ag_1.png", "Textbook Spanish on top: say it the way someone from Madrid would"),
+                ("ag_2.png", "Debate, business and politics: hear the English, say the Spanish"),
+                ("ag_settings.png", "Settings: pace, save for offline, back up your progress")],
+         intro="For people at B2 and above who want their Spanish to sound like Spain, and to hold their own in a "
+               "seminar, a meeting or an argument about politics. Made for a business and politics student with a year "
+               "in Spain coming up. You hear the textbook version, or the English, say it out loud, then hear how "
+               "someone from Madrid says it.",
+         about=["<strong>Sound like a Spaniard</strong> (112 phrases): <i>de acuerdo</i> becomes <i>vale</i>; "
+                "<i>tío</i>, <i>guay</i>, <i>me piro</i>, <i>estoy reventada</i>.",
+                "<strong>Idioms and slang</strong> (98), with the word-for-word meaning so they stick.",
+                "<strong>Debate</strong> (86): giving opinions, agreeing and disagreeing, structuring an argument, and "
+                "the subjunctive where debate needs it.",
+                "<strong>Business</strong> (97): Spain's own terms (<i>el paro</i>, <i>tipos de interés</i>), emails, "
+                "meetings, internships and interviews.",
+                "<strong>Politics</strong> (99): Spain and the EU, from <i>investidura</i> and <i>moción de censura</i> "
+                "to coalitions, the housing crisis and <i>la Transición</i>.",
+                "<strong>The year in Spain</strong> (69): <i>empadronarse</i>, the NIE, finding a flat, lectures and exams.",
+                "<strong>Fast listening</strong> (12): chats in Madrid, a news bulletin, an economy report, a speech in "
+                "Congress, Catalonia explained, a job interview."],
+         use=["Every card: <strong>say it out loud</strong>, even when you're sure.",
+              "<strong>Tap the screen</strong> if you missed it: it's taught again and comes back sooner. Otherwise it "
+              "moves on by itself.",
+              "Listening pieces play fast first with only a title, then again with the words.",
+              "Headphone buttons work: ⏮ means missed it, ⏭ skips ahead. Keep the page open while it plays: iPhones "
+              "pause web pages when they're locked."]),
     dict(slug="bundner-deutsch", name="Bündner Deutsch", icon="swiss.png", who="Swiss German as spoken in Graubünden, real recordings",
          url="https://wallacewain.github.io/bd-4905dad8adbe/",
          shots=[("bd_1.png", "Hear the English, say it in Swiss German"),
