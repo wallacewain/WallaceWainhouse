@@ -32,6 +32,9 @@
     .vid-wrap { display: none; flex-direction: column; gap: 0.75rem; }
     .vid-wrap.visible { display: flex; }
     video#vid { width: 100%; border-radius: var(--radius); border: 1px solid var(--border); display: block; background: #000; max-height: 380px; object-fit: contain; }
+    .vid-stage { position: relative; line-height: 0; }
+    .zoom-box { position: absolute; border: 2px solid var(--accent, #60a5fa); box-shadow: 0 0 0 3000px rgba(0,0,0,0.4); border-radius: 2px; cursor: move; touch-action: none; }
+    .zoom-box::after { content: '⤢'; position: absolute; top: 2px; left: 4px; color: #fff; font-size: 0.8rem; text-shadow: 0 1px 2px #000; }
 
     /* Trim panel */
     .trim-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.25rem; display: flex; flex-direction: column; gap: 0.6rem; touch-action: pan-x pan-y; }
@@ -140,7 +143,7 @@
   <main>
     <section class="hero" style="padding-bottom:1.5rem">
       <h1>Video Trimmer &amp; GIF Maker</h1>
-      <p>Trim a video clip down to the part you want &mdash; losslessly, keeping the original quality and audio &mdash; or export your selection as an animated GIF. Everything runs in your browser; nothing is uploaded.</p>
+      <p>Trim a video clip down to the part you want &mdash; losslessly, keeping the original quality and audio &mdash; or export your selection as an animated GIF. Zoom into part of the frame, or drop the audio, if you like. Everything runs in your browser; nothing is uploaded.</p>
     </section>
 
     <div class="tool-wrap">
@@ -159,7 +162,10 @@
         </div>
 
         <div class="vid-wrap" id="vid-wrap">
-          <video id="vid" controls preload="metadata"></video>
+          <div class="vid-stage" id="vid-stage">
+            <video id="vid" controls preload="metadata"></video>
+            <div class="zoom-box" id="zoom-box" style="display:none"></div>
+          </div>
 
           <div class="trim-panel">
             <div class="trim-head">Trim</div>
@@ -215,6 +221,12 @@
             <button type="button" class="seg-btn" data-fmt="gif" onclick="setFormat('gif')">Animated GIF</button>
           </div>
           <p class="hint" id="fmt-hint"></p>
+        </div>
+
+        <div class="field" id="zoom-field" style="display:none">
+          <label>Zoom / magnify &mdash; <span id="zoom-lbl">1.0×</span></label>
+          <input type="range" id="zoom" min="1" max="4" step="0.1" value="1">
+          <p class="hint">Drag the box on the video to pick what to magnify. Above 1× the clip is re-encoded (so it is no longer a lossless copy).</p>
         </div>
 
         <div id="video-settings" style="display:none;flex-direction:column;gap:0.5rem">
@@ -283,6 +295,7 @@
   let mode = 'video', format = 'video', imgFrames = [], busy = false;
   let previewActive = false, outUrl = null, vidUrl = null, vidFile = null;
   let viewMin = 0, viewMax = 1; // visible window of the video timeline
+  let zoom = 1, zCx = 0.5, zCy = 0.5; // picture magnify: factor + normalised centre
 
   // Preload the gif.js worker as a blob URL so it's ready when needed
   let workerUrl = null;
@@ -321,6 +334,8 @@
       b.classList.toggle('active', b.dataset.fmt === format));
     document.getElementById('gif-settings').style.display = format === 'gif' ? 'flex' : 'none';
     document.getElementById('video-settings').style.display = (format === 'video' && mode === 'video') ? 'flex' : 'none';
+    document.getElementById('zoom-field').style.display = mode === 'video' ? '' : 'none';
+    updateZoomBox();
     document.getElementById('gen-btn').textContent = format === 'gif' ? 'Generate GIF' : 'Trim video';
     document.getElementById('fmt-hint').textContent = format === 'gif'
       ? 'Re-encodes the selection into an animated GIF at the size and frame rate you choose.'
@@ -351,6 +366,9 @@
       startEl.value = 0;
       endEl.value   = Math.min(dur, 4).toFixed(2);
       updateTrimFill();
+      zoom = 1; zCx = 0.5; zCy = 0.5;
+      zoomEl.value = 1; document.getElementById('zoom-lbl').textContent = '1.0×';
+      updateZoomBox();
       vdrop.style.display = 'none';
       document.getElementById('vid-wrap').classList.add('visible');
       updateEst(); checkReady();
@@ -524,6 +542,60 @@
     }
   }
 
+  // ── Picture zoom / magnify ────────────────────────────────────────────────
+  const vidStage = document.getElementById('vid-stage');
+  const zoomBox  = document.getElementById('zoom-box');
+  const zoomEl   = document.getElementById('zoom');
+
+  // Where the actual picture sits inside the <video> element (object-fit: contain)
+  function videoContentRect() {
+    const vw = vid.videoWidth, vh = vid.videoHeight;
+    const cw = vid.clientWidth, ch = vid.clientHeight;
+    if (!vw || !vh) return { x: 0, y: 0, w: cw, h: ch };
+    const scale = Math.min(cw / vw, ch / vh);
+    const w = vw * scale, h = vh * scale;
+    return { x: (cw - w) / 2, y: (ch - h) / 2, w, h };
+  }
+
+  function clampCentre() {
+    const half = 0.5 / zoom;
+    zCx = Math.max(half, Math.min(1 - half, zCx));
+    zCy = Math.max(half, Math.min(1 - half, zCy));
+  }
+
+  function updateZoomBox() {
+    const show = mode === 'video' && zoom > 1.001 && vid.videoWidth > 0;
+    zoomBox.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    clampCentre();
+    const cr = videoContentRect();
+    const bw = cr.w / zoom, bh = cr.h / zoom;
+    zoomBox.style.left   = (cr.x + (zCx - 0.5 / zoom) * cr.w) + 'px';
+    zoomBox.style.top    = (cr.y + (zCy - 0.5 / zoom) * cr.h) + 'px';
+    zoomBox.style.width  = bw + 'px';
+    zoomBox.style.height = bh + 'px';
+  }
+
+  zoomEl.addEventListener('input', () => {
+    zoom = parseFloat(zoomEl.value);
+    document.getElementById('zoom-lbl').textContent = zoom.toFixed(1) + '×';
+    updateZoomBox(); updateEst();
+  });
+
+  let zDrag = false;
+  function moveZoomTo(clientX, clientY) {
+    const r = vidStage.getBoundingClientRect();
+    const cr = videoContentRect();
+    zCx = (clientX - r.left - cr.x) / (cr.w || 1);
+    zCy = (clientY - r.top  - cr.y) / (cr.h || 1);
+    updateZoomBox();
+  }
+  zoomBox.addEventListener('pointerdown', e => { zDrag = true; zoomBox.setPointerCapture(e.pointerId); e.preventDefault(); });
+  zoomBox.addEventListener('pointermove', e => { if (zDrag) moveZoomTo(e.clientX, e.clientY); });
+  zoomBox.addEventListener('pointerup',   () => { zDrag = false; });
+  window.addEventListener('resize', updateZoomBox);
+  vid.addEventListener('loadeddata', updateZoomBox);
+
   function resetVideo() {
     if (previewActive) stopPreview();
     vid.pause();
@@ -532,6 +604,8 @@
     document.getElementById('vid-wrap').classList.remove('visible');
     vdrop.style.display = '';
     document.getElementById('vfile').value = '';
+    zoom = 1; zoomEl.value = 1; document.getElementById('zoom-lbl').textContent = '1.0×';
+    updateZoomBox();
     updateEst(); checkReady();
   }
 
@@ -588,7 +662,10 @@
       if (sel <= 0.05) { est.textContent = 'Adjust the trim handles to select a range'; return; }
       if (format === 'video') {
         const rmAudio = document.getElementById('rm-audio-cb').checked;
-        est.textContent = `Lossless trim · ${fmtTime(sel)} selected · original quality kept${rmAudio ? ' · audio removed' : ' · audio kept'}`;
+        const aud = rmAudio ? ' · audio removed' : ' · audio kept';
+        est.textContent = zoom > 1.001
+          ? `${zoom.toFixed(1)}× zoom · ${fmtTime(sel)} selected · re-encoded${aud}`
+          : `Lossless trim · ${fmtTime(sel)} selected · original quality kept${aud}`;
       } else {
         const fps = parseInt(document.getElementById('fps').value);
         const w   = parseInt(document.getElementById('wsel').value);
@@ -710,33 +787,53 @@
     catch (e) { throw new Error('Could not load the video trimmer (' + e.message + ')'); }
 
     const ext     = (vidFile.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+    const rmAudio = document.getElementById('rm-audio-cb').checked;
+    const magnify = zoom > 1.001;
+    const outExt  = magnify ? 'mp4' : ext;   // re-encode always outputs mp4/h264
     const inName  = 'input.' + ext;
-    const outName = 'output.' + ext;
+    const outName = 'output.' + outExt;
 
     setStatus('Reading video…', 0.25);
     await ff.writeFile(inName, new Uint8Array(await vidFile.arrayBuffer()));
 
-    const rmAudio = document.getElementById('rm-audio-cb').checked;
-    setStatus('Trimming…', 0.35);
-    // -ss before -i = fast keyframe-accurate seek; -c copy = no re-encode (lossless).
-    // -an drops the audio track (still a lossless video copy).
-    const args = ['-ss', t0.toFixed(3), '-i', inName, '-t', sel.toFixed(3), '-c', 'copy'];
-    if (rmAudio) args.push('-an');
-    args.push('-avoid_negative_ts', 'make_zero', outName);
+    setStatus(magnify ? 'Zooming & encoding…' : 'Trimming…', 0.35);
+    let args;
+    if (magnify) {
+      // Crop to the chosen box, then scale it back up to the original frame size.
+      const W = vid.videoWidth, H = vid.videoHeight;
+      clampCentre();
+      let cw = Math.round(W / zoom), ch = Math.round(H / zoom);
+      cw -= cw % 2; ch -= ch % 2;
+      let x = Math.round((zCx - 0.5 / zoom) * W), y = Math.round((zCy - 0.5 / zoom) * H);
+      x = Math.max(0, Math.min(W - cw, x)); y = Math.max(0, Math.min(H - ch, y));
+      x -= x % 2; y -= y % 2;
+      const vf = `crop=${cw}:${ch}:${x}:${y},scale=${W}:${H}:flags=lanczos`;
+      args = ['-ss', t0.toFixed(3), '-i', inName, '-t', sel.toFixed(3),
+        '-vf', vf, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'veryfast'];
+      if (rmAudio) args.push('-an');
+      else args.push('-c:a', 'aac', '-b:a', '192k');
+      args.push('-movflags', '+faststart', outName);
+    } else {
+      // -ss before -i = fast keyframe-accurate seek; -c copy = no re-encode (lossless).
+      args = ['-ss', t0.toFixed(3), '-i', inName, '-t', sel.toFixed(3), '-c', 'copy'];
+      if (rmAudio) args.push('-an');
+      args.push('-avoid_negative_ts', 'make_zero', outName);
+    }
     await ff.exec(args);
 
     const data = await ff.readFile(outName);
     try { await ff.deleteFile(inName); await ff.deleteFile(outName); } catch (e) {}
 
-    const blob = new Blob([data.buffer], { type: vidFile.type || 'video/mp4' });
+    const blob = new Blob([data.buffer], { type: magnify ? 'video/mp4' : (vidFile.type || 'video/mp4') });
     outUrl = URL.createObjectURL(blob);
 
     const outVid = document.getElementById('out-vid');
     outVid.src = outUrl; outVid.style.display = 'block';
+    const quality = magnify ? `${zoom.toFixed(1)}× zoom · re-encoded` : 'lossless';
     document.getElementById('out-meta').textContent =
-      `${fmtTime(sel)} clip · ${(blob.size/1024/1024).toFixed(1)} MB · lossless${rmAudio ? ' · audio removed' : ''}`;
+      `${fmtTime(sel)} clip · ${(blob.size/1024/1024).toFixed(1)} MB · ${quality}${rmAudio ? ' · audio removed' : ''}`;
     const dl = document.getElementById('dl-btn');
-    dl.href = outUrl; dl.download = 'trimmed.' + ext; dl.style.display = 'inline-flex';
+    dl.href = outUrl; dl.download = 'trimmed.' + outExt; dl.style.display = 'inline-flex';
     setStatus('Done!', 1);
   }
 
@@ -763,10 +860,16 @@
       cap.width  = w;
       cap.height = Math.round(vid.videoHeight / vid.videoWidth * w) || w;
 
+      // Source-crop for the picture zoom (zoom=1 → whole frame)
+      const W = vid.videoWidth, H = vid.videoHeight;
+      clampCentre();
+      const sw = W / zoom, sh = H / zoom;
+      const sx = (zCx - 0.5 / zoom) * W, sy = (zCy - 0.5 / zoom) * H;
+
       for (let i = 0; i < nf; i++) {
         setStatus(`Extracting frame ${i+1} / ${nf}…`, (i+1) / nf * 0.5);
         await seekTo(t0 + i / fps);
-        ctx.drawImage(vid, 0, 0, cap.width, cap.height);
+        ctx.drawImage(vid, sx, sy, sw, sh, 0, 0, cap.width, cap.height);
         frames.push(ctx.getImageData(0, 0, cap.width, cap.height));
       }
 
