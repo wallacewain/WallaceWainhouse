@@ -296,6 +296,7 @@
   let previewActive = false, outUrl = null, vidUrl = null, vidFile = null;
   let viewMin = 0, viewMax = 1; // visible window of the video timeline
   let zoom = 1, zCx = 0.5, zCy = 0.5; // picture magnify: factor + normalised centre
+  let encPhase = 'Processing…';       // ffmpeg progress label for the current job
 
   // Preload the gif.js worker as a blob URL so it's ready when needed
   let workerUrl = null;
@@ -752,7 +753,7 @@
     const { FFmpeg } = window.FFmpegWASM;
     const ff = new FFmpeg();
     ff.on('progress', ({ progress }) => {
-      if (progress > 0 && progress <= 1) setStatus('Trimming…', 0.35 + progress * 0.6);
+      if (progress > 0 && progress <= 1) setStatus(encPhase + ' ' + Math.round(progress * 100) + '%', 0.35 + progress * 0.6);
     });
 
     // Cross-origin loading (e.g. GitHub Pages): when classWorkerURL is supplied
@@ -796,7 +797,8 @@
     setStatus('Reading video…', 0.25);
     await ff.writeFile(inName, new Uint8Array(await vidFile.arrayBuffer()));
 
-    setStatus(magnify ? 'Zooming & encoding…' : 'Trimming…', 0.35);
+    encPhase = magnify ? 'Zooming & encoding…' : 'Trimming…';
+    setStatus(encPhase, 0.35);
     let args;
     if (magnify) {
       // Crop to the chosen box, then scale it back up to the original frame size.
@@ -807,9 +809,15 @@
       let x = Math.round((zCx - 0.5 / zoom) * W), y = Math.round((zCy - 0.5 / zoom) * H);
       x = Math.max(0, Math.min(W - cw, x)); y = Math.max(0, Math.min(H - ch, y));
       x -= x % 2; y -= y % 2;
-      const vf = `crop=${cw}:${ch}:${x}:${y},scale=${W}:${H}:flags=lanczos`;
+      // Output at the crop's own size (not upscaled to the full frame — that is
+      // what made the encode crawl), capped to 1280px wide to keep it fast.
+      let ow = cw, oh = ch;
+      if (ow > 1280) { ow = 1280; oh = Math.round(ch * 1280 / cw); ow -= ow % 2; oh -= oh % 2; }
+      const vf = (ow === cw && oh === ch)
+        ? `crop=${cw}:${ch}:${x}:${y}`
+        : `crop=${cw}:${ch}:${x}:${y},scale=${ow}:${oh}:flags=lanczos`;
       args = ['-ss', t0.toFixed(3), '-i', inName, '-t', sel.toFixed(3),
-        '-vf', vf, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-preset', 'veryfast'];
+        '-vf', vf, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'ultrafast'];
       if (rmAudio) args.push('-an');
       else args.push('-c:a', 'aac', '-b:a', '192k');
       args.push('-movflags', '+faststart', outName);
